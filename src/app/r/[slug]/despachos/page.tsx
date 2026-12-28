@@ -2,10 +2,12 @@
 
 import { use, useEffect, useRef, useState } from "react";
 import { useDatos, usePedidos, type Tienda } from "@/componentes/api";
+import { TONOS_NUEVO, useAvisoSonoro } from "@/componentes/aviso-sonoro";
 import { coincide } from "@/componentes/busqueda";
 import { ProveedorIdioma, useIdioma } from "@/componentes/idioma";
 import { ESTADOS, REPARTO } from "@/componentes/textos";
-import { Boton, Columna, dia, Direccion, hora, Items, Puesto, Tarjeta } from "@/componentes/ui";
+import { Boton, Columna, dia, Direccion, EnlacePuesto, hora, Items, Puesto, Tarjeta } from "@/componentes/ui";
+import { enReparto, esperaCaja, porAceptar } from "@/lib/estados";
 import type { Direccion as TipoDireccion, Estado, Pedido } from "@/lib/tipos";
 
 const MAXIMO_TERMINADOS = 10;
@@ -14,7 +16,7 @@ const PASOS_REPARTO: Estado[] = ["listo", "en_camino", "entregado", "entrega_fal
 export default function Pagina({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = use(params);
   return (
-    <ProveedorIdioma pantalla="despachos">
+    <ProveedorIdioma pantalla="caja">
       <Despachos slug={slug} />
     </ProveedorIdioma>
   );
@@ -24,11 +26,12 @@ function Despachos({ slug }: { slug: string }) {
   const { t, idioma } = useIdioma();
   const { datos: tienda } = useDatos<Tienda>(`/api/r/${slug}`);
   const { pedidos, error, fallo, ocupado, ejecutar } = usePedidos(slug);
+  useAvisoSonoro(pedidos, porAceptar, TONOS_NUEVO);
   const [busqueda, setBusqueda] = useState("");
   const [abiertoId, setAbiertoId] = useState<string | null>(null);
   const abierto = pedidos?.find((p) => p.id === abiertoId);
   const encontrados = (pedidos ?? []).filter((p) => coincide(p, busqueda));
-  const despachos = encontrados.filter((p) => p.reparto && !["error", "cancelado"].includes(p.reparto.estado));
+  const despachos = encontrados.filter(enReparto);
   const porRetirar = despachos.filter((p) => p.estado === "listo");
   const enRuta = despachos.filter((p) => p.estado === "en_camino");
 
@@ -58,7 +61,12 @@ function Despachos({ slug }: { slug: string }) {
   );
 
   return (
-    <Puesto titulo="despachos" error={error} fallo={fallo}>
+    <Puesto
+      titulo="despachos"
+      error={error}
+      fallo={fallo}
+      enlace={<EnlacePuesto href={`/r/${slug}/caja`} texto={t("volverCaja")} cantidad={(pedidos ?? []).filter(esperaCaja).length} alerta />}
+    >
       {tienda && <p className="text-sm text-gris">{t(tienda.reparto === "uber" ? "modoUber" : "modoSimulado")}</p>}
       <input type="search" aria-label={t("buscarPedido")} placeholder={t("buscarPedido")} value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
       <div className="grid gap-4 sm:grid-cols-2">

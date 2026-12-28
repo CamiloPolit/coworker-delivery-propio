@@ -21,6 +21,13 @@ export function servicio(): ServicioPedidos {
   return global.servicioPedidos;
 }
 
+/** El cuerpo de la solicitud, siempre como objeto: `null` o un número también son JSON válido. */
+export async function leerCuerpo(request: Request) {
+  const cuerpo = await request.json();
+  if (typeof cuerpo !== "object" || cuerpo === null) throw new ErrorNegocio("datos_invalidos");
+  return cuerpo;
+}
+
 export async function responder(fn: () => unknown): Promise<Response> {
   try {
     return Response.json(await fn());

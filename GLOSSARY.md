@@ -39,7 +39,7 @@ La decisión de **Caja** de no tomar un **Pedido** ya pagado, que da origen a un
 _Avoid_: Anulación
 
 **Cancelación**:
-El cierre de un **Pedido** ya aceptado que no se pudo entregar, que da origen a un **Reembolso** y una **Nota de crédito**.
+El cierre de un **Pedido** ya aceptado que no se pudo preparar o entregar. Da origen a un **Reembolso** y, si ya había **Boleta**, a una **Nota de crédito**.
 _Avoid_: Rechazo, anulación
 
 **Reembolso**:

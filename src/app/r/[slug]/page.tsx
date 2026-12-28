@@ -30,8 +30,12 @@ function Comensal({ slug }: { slug: string }) {
   const { restaurante, carta } = tienda;
   const elegidos = carta.filter((p) => carrito[p.id]);
   const subtotal = elegidos.reduce((suma, p) => suma + p.precio * carrito[p.id], 0);
-  const cambiar = (id: number, delta: number) =>
-    setCarrito((c) => ({ ...c, [id]: Math.min(50, Math.max(0, (c[id] ?? 0) + delta)) }));
+
+  function cambiar(id: number, delta: number) {
+    const nuevo = { ...carrito, [id]: Math.min(50, Math.max(0, (carrito[id] ?? 0) + delta)) };
+    setCarrito(nuevo);
+    if (!Object.values(nuevo).some(Boolean)) setPagando(false);
+  }
 
   return (
     <div className="mx-auto min-h-dvh max-w-2xl bg-white pb-28">

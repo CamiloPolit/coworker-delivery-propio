@@ -9,3 +9,7 @@ next-env.d.ts
 
 # Lo genera `next dev` en cada arranque
 AGENTS.md
+
+.agents/
+.claude/
+skills-lock.json

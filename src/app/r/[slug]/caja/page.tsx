@@ -1,12 +1,13 @@
 "use client";
 
-import { use, useEffect, useRef, useState } from "react";
+import { use, useEffect, useRef, useState, type MouseEvent } from "react";
 import { usePedidos } from "@/componentes/api";
+import { TONOS_NUEVO, useAvisoSonoro } from "@/componentes/aviso-sonoro";
 import { coincide } from "@/componentes/busqueda";
 import { ProveedorIdioma, useIdioma } from "@/componentes/idioma";
 import { ESTADOS, MOTIVOS, REPARTO, type Clave } from "@/componentes/textos";
-import { Aviso, Boton, Direccion, Items, minutosDesde, pesos, Puesto } from "@/componentes/ui";
-import { montoReembolso, pendienteDe, sinReparto } from "@/lib/estados";
+import { Aviso, Boton, Direccion, EnlacePuesto, Items, minutosDesde, pesos, Puesto } from "@/componentes/ui";
+import { enReparto, esperaCaja, montoReembolso, pendienteDe, porAceptar, puedeCancelar, sinReparto } from "@/lib/estados";
 import type { Accion } from "@/lib/servicio";
 import type { Estado, Modalidad, MotivoRechazo, Pedido } from "@/lib/tipos";
 
@@ -33,37 +34,9 @@ export default function Pagina({ params }: { params: Promise<{ slug: string }> }
   );
 }
 
-/** "Por atender" reúne todo lo que espera una acción de caja, sin importar su estado. */
 function vistaDe(p: Pedido): Vista {
-  if (pendienteDe(p)) return "por_atender";
-  if (FINALES.includes(p.estado)) return "terminados";
-  const espera = p.estado === "pagado" || p.estado === "entrega_fallida" || sinReparto(p) || (p.estado === "listo" && p.modalidad === "retiro");
-  return espera ? "por_atender" : "en_curso";
-}
-
-/** Suena cuando entra un pedido. El navegador lo permite solo después del primer clic en la página. */
-function useAvisoSonoro(pedidos: Pedido[] | null) {
-  const conocidos = useRef<Set<string> | null>(null);
-  const audio = useRef<AudioContext | null>(null);
-  useEffect(() => {
-    if (!pedidos) return;
-    const nuevos = pedidos.filter((p) => p.estado === "pagado").map((p) => p.id);
-    const suena = conocidos.current !== null && nuevos.some((id) => !conocidos.current!.has(id));
-    conocidos.current = new Set(nuevos);
-    if (!suena || !navigator.userActivation?.hasBeenActive) return;
-    const contexto = (audio.current ??= new AudioContext());
-    [880, 1175].forEach((tono, i) => {
-      const inicio = contexto.currentTime + i * 0.18;
-      const oscilador = contexto.createOscillator();
-      const volumen = contexto.createGain();
-      oscilador.frequency.value = tono;
-      volumen.gain.setValueAtTime(0.2, inicio);
-      volumen.gain.exponentialRampToValueAtTime(0.001, inicio + 0.35);
-      oscilador.connect(volumen).connect(contexto.destination);
-      oscilador.start(inicio);
-      oscilador.stop(inicio + 0.35);
-    });
-  }, [pedidos]);
+  if (esperaCaja(p)) return "por_atender";
+  return FINALES.includes(p.estado) ? "terminados" : "en_curso";
 }
 
 function Caja({ slug }: { slug: string }) {
@@ -74,7 +47,9 @@ function Caja({ slug }: { slug: string }) {
   const [busqueda, setBusqueda] = useState("");
   const [elegidoId, setElegidoId] = useState<string | null>(null);
   const [atendidoId, setAtendidoId] = useState<string | null>(null);
-  useAvisoSonoro(pedidos);
+  const [vistoId, setVistoId] = useState<string | null>(null);
+  const toques = useRef(0);
+  useAvisoSonoro(pedidos, porAceptar, TONOS_NUEVO);
 
   const buscando = busqueda.trim() !== "";
   const filtrados = (pedidos ?? []).filter((p) => (!modalidad || p.modalidad === modalidad) && coincide(p, busqueda));
@@ -84,24 +59,41 @@ function Caja({ slug }: { slug: string }) {
 
   const elegido = pedidos?.find((p) => p.id === elegidoId);
   // Sin nada más que atender, el último pedido atendido sigue a la vista.
-  const mostrado = elegido ?? visibles[0] ?? pedidos?.find((p) => p.id === atendidoId);
+  // El que ya se ve no cambia aunque llegue otro más antiguo: un clic podría cerrar el pedido equivocado.
+  const mostrado = elegido ?? visibles.find((p) => p.id === vistoId) ?? visibles[0] ?? pedidos?.find((p) => p.id === atendidoId);
   const porAtender = (pedidos ?? []).filter((p) => p.id !== elegidoId && vistaDe(p) === "por_atender").length;
 
+  const mostradoId = mostrado?.id ?? null;
+  useEffect(() => setVistoId(mostradoId), [mostradoId]);
+
+  function elegir(id: string | null) {
+    toques.current++;
+    setElegidoId(id);
+  }
+
   function limpiarSeleccion() {
-    setElegidoId(null);
+    elegir(null);
     setAtendidoId(null);
   }
 
   async function actuar(pedido: Pedido, accion: Accion) {
     // El pedido sigue a la vista un momento: si saltara de inmediato al siguiente, un doble clic lo aceptaría también.
-    setElegidoId(pedido.id);
+    elegir(pedido.id);
+    const toque = toques.current;
     if (!(await ejecutar(pedido, accion))) return;
     setAtendidoId(pedido.id);
-    setTimeout(() => setElegidoId((actual) => (actual === pedido.id ? null : actual)), PAUSA_TRAS_ACCION_MS);
+    // Si entretanto se tocó otra cosa, como cancelar este mismo pedido, manda ese toque.
+    setTimeout(() => toques.current === toque && setElegidoId(null), PAUSA_TRAS_ACCION_MS);
   }
 
   return (
-    <Puesto titulo="caja" error={error} fallo={fallo} fijo>
+    <Puesto
+      titulo="caja"
+      error={error}
+      fallo={fallo}
+      fijo
+      enlace={<EnlacePuesto href={`/r/${slug}/despachos`} texto={t("despachos")} cantidad={(pedidos ?? []).filter(enReparto).length} />}
+    >
       <div className={`flex-wrap items-center gap-2 ${elegido ? "hidden md:flex" : "flex"}`}>
         <div className="flex rounded-md border border-linea bg-white p-1" role="group" aria-label={t("caja")}>
           {VISTAS.map(({ id, titulo }) => {
@@ -143,7 +135,7 @@ function Caja({ slug }: { slug: string }) {
           {visibles.length ? (
             <ul className="divide-y divide-linea">
               {visibles.map((p) => (
-                <Fila key={p.id} pedido={p} activo={p.id === mostrado?.id} alElegir={() => setElegidoId(p.id)} />
+                <Fila key={p.id} pedido={p} activo={p.id === mostrado?.id} alElegir={() => elegir(p.id)} />
               ))}
             </ul>
           ) : (
@@ -152,7 +144,7 @@ function Caja({ slug }: { slug: string }) {
         </div>
         <div className={`min-h-0 overflow-y-auto ${elegido ? "" : "hidden md:block"}`}>
           {mostrado && (
-            <Detalle key={mostrado.id} pedido={mostrado} ocupado={ocupado === mostrado.id} porAtender={porAtender} actuar={(a) => actuar(mostrado, a)} volver={limpiarSeleccion} />
+            <Detalle key={mostrado.id} pedido={mostrado} ocupado={ocupado === mostrado.id} porAtender={porAtender} actuar={(a) => actuar(mostrado, a)} retener={() => elegir(mostrado.id)} volver={limpiarSeleccion} />
           )}
         </div>
       </div>
@@ -164,6 +156,8 @@ function Fila({ pedido: p, activo, alElegir }: { pedido: Pedido; activo: boolean
   const { t, idioma } = useIdioma();
   const vista = vistaDe(p);
   const minutos = minutosDesde(p.historial.at(-1)!.fecha);
+  // "Listo" no dice si ya viene alguien a buscarlo.
+  const estado = p.estado === "listo" && p.modalidad === "despacho" && p.reparto ? REPARTO[idioma][p.reparto.estado] : ESTADOS[idioma][p.estado];
   const problema = sinReparto(p) || CON_PROBLEMA.includes(p.estado);
   return (
     <li>
@@ -177,7 +171,7 @@ function Fila({ pedido: p, activo, alElegir }: { pedido: Pedido; activo: boolean
         <span className="min-w-0">
           <span className="block truncate font-semibold">{p.comensal}</span>
           <span className="block truncate text-sm text-gris">
-            <span className={problema ? "font-semibold text-teja" : ""}>{sinReparto(p) ? REPARTO[idioma][p.reparto!.estado] : ESTADOS[idioma][p.estado]}</span>
+            <span className={problema ? "font-semibold text-teja" : ""}>{estado}</span>
             {" · "}{t(p.modalidad === "retiro" ? "retiroCorto" : "despacho")}
           </span>
         </span>
@@ -192,7 +186,10 @@ function Fila({ pedido: p, activo, alElegir }: { pedido: Pedido; activo: boolean
   );
 }
 
-function Detalle({ pedido: p, ocupado, porAtender, actuar, volver }: { pedido: Pedido; ocupado: boolean; porAtender: number; actuar: (accion: Accion) => void; volver: () => void }) {
+/** La confirmación aparece bajo el cursor: el segundo clic de un doble clic no cuenta como respuesta. */
+const esClicNuevo = (e: MouseEvent) => e.detail < 2;
+
+function Detalle({ pedido: p, ocupado, porAtender, actuar, retener, volver }: { pedido: Pedido; ocupado: boolean; porAtender: number; actuar: (accion: Accion) => void; retener: () => void; volver: () => void }) {
   const { t, idioma } = useIdioma();
   const [rechazando, setRechazando] = useState(false);
   const [cancelando, setCancelando] = useState(false);
@@ -212,14 +209,14 @@ function Detalle({ pedido: p, ocupado, porAtender, actuar, volver }: { pedido: P
       {p.estado === "pagado" && !rechazando && (
         <div className="grid grid-cols-2 gap-2">
           <Boton disabled={ocupado} onClick={() => actuar({ accion: "aceptar" })}>{t("aceptar")}</Boton>
-          <Boton variante="peligro" disabled={ocupado} onClick={() => setRechazando(true)}>{t("rechazar")}</Boton>
+          <Boton variante="peligro" disabled={ocupado} onClick={() => { retener(); setRechazando(true); }}>{t("rechazar")}</Boton>
         </div>
       )}
       {p.estado === "pagado" && rechazando && (
         <div className="grid gap-2">
           <p className="font-semibold">{t("motivo")}</p>
           {(Object.keys(MOTIVOS.es) as MotivoRechazo[]).map((motivo) => (
-            <Boton key={motivo} variante="peligro" disabled={ocupado} onClick={() => actuar({ accion: "rechazar", motivo })}>{MOTIVOS[idioma][motivo]}</Boton>
+            <Boton key={motivo} variante="peligro" disabled={ocupado} onClick={(e) => esClicNuevo(e) && actuar({ accion: "rechazar", motivo })}>{MOTIVOS[idioma][motivo]}</Boton>
           ))}
           <Boton variante="suave" onClick={() => setRechazando(false)}>{t("cancelar")}</Boton>
         </div>
@@ -235,14 +232,14 @@ function Detalle({ pedido: p, ocupado, porAtender, actuar, volver }: { pedido: P
             <Boton variante="suave" disabled={ocupado} onClick={() => actuar({ accion: sinReparto(p) ? "pasar_a_retiro" : "entregar_en_local" })}>
               {t(sinReparto(p) ? "pasarARetiro" : "entregarEnLocal")}
             </Boton>
-            <Boton variante="peligro" disabled={ocupado} onClick={() => setCancelando(true)}>{t("cancelarPedido")}</Boton>
+            <Boton variante="peligro" disabled={ocupado} onClick={() => { retener(); setCancelando(true); }}>{t("cancelarPedido")}</Boton>
           </div>
         </div>
       )}
-      {(sinReparto(p) || p.estado === "entrega_fallida") && cancelando && (
+      {puedeCancelar(p) && cancelando && (
         <div className="grid gap-2">
           <p className="font-semibold">{t("confirmarCancelar")}</p>
-          <Boton variante="peligro" disabled={ocupado} onClick={() => actuar({ accion: "cancelar" })}>{t("confirmarSi")}</Boton>
+          <Boton variante="peligro" disabled={ocupado} onClick={(e) => esClicNuevo(e) && actuar({ accion: "cancelar" })}>{t("confirmarSi")}</Boton>
           <Boton variante="suave" onClick={() => setCancelando(false)}>{t("cancelar")}</Boton>
         </div>
       )}
@@ -270,12 +267,16 @@ function Detalle({ pedido: p, ocupado, porAtender, actuar, volver }: { pedido: P
         {p.notaCreditoFolio && <p>{t("notaCredito")} {p.notaCreditoFolio}</p>}
       </div>
       <Reparto pedido={p} />
+      {(p.estado === "aceptado" || p.estado === "en_preparacion") && !cancelando && (
+        <Boton variante="peligro" className="w-full" disabled={ocupado} onClick={() => { retener(); setCancelando(true); }}>{t("cancelarPedido")}</Boton>
+      )}
     </article>
   );
 }
 
-function Reparto({ pedido: { reparto, envio } }: { pedido: Pedido }) {
+function Reparto({ pedido }: { pedido: Pedido }) {
   const { t, idioma } = useIdioma();
+  const { reparto, envio } = pedido;
   if (!reparto) return null;
   return (
     <div className="border-t border-linea pt-2 text-sm">
@@ -284,7 +285,7 @@ function Reparto({ pedido: { reparto, envio } }: { pedido: Pedido }) {
       </p>
       {reparto.error && <p className="break-words text-gris">{reparto.error}</p>}
       {reparto.costo !== null && <p className="text-gris">{t("costoReparto")}: {pesos(reparto.costo)} · {t("cobrado")}: {pesos(envio)}</p>}
-      {reparto.seguimientoUrl && <a href={reparto.seguimientoUrl} target="_blank" rel="noreferrer" className="inline-block text-jade underline">{t("verEnUber")}</a>}
+      {reparto.seguimientoUrl && pedido.modalidad === "despacho" && !sinReparto(pedido) && <a href={reparto.seguimientoUrl} target="_blank" rel="noreferrer" className="inline-block text-jade underline">{t("verEnUber")}</a>}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { use, useState } from "react";
 import { codigoError, pedir, useDatos } from "@/componentes/api";
@@ -36,6 +37,7 @@ function Pasarela({ slug, id }: { slug: string; id: string }) {
   }
 
   const problema = error ?? fallo;
+  const sinPagar = pedido?.estado === "pendiente_pago" || pedido?.estado === "pago_fallido";
   return (
     <main className="mx-auto min-h-dvh max-w-md space-y-6 bg-white p-6">
       <div className="flex items-start justify-between gap-3">
@@ -44,7 +46,13 @@ function Pasarela({ slug, id }: { slug: string; id: string }) {
       </div>
       <p className="rounded-md bg-ambar/15 px-3 py-2 text-sm">{t("pasarelaAviso")}</p>
       {problema && <Aviso>{textoError(idioma, problema)}</Aviso>}
-      {pedido && (
+      {pedido && !sinPagar && (
+        <>
+          <p className="font-semibold">{t("yaPagado")}</p>
+          <Link href={`/r/${slug}/pedido/${id}`} className="block rounded-md bg-jade px-4 py-3 text-center font-semibold text-white">{t("verEstado")}</Link>
+        </>
+      )}
+      {pedido && sinPagar && (
         <>
           <div>
             <p className="text-gris">{t("aPagar")}</p>

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { abrirDb } from "@/lib/db";
-import { pendienteDe } from "@/lib/estados";
+import { canceladoEnCocina, esperaCaja, pendienteDe } from "@/lib/estados";
 import { boletasSimuladas, pagosSimulados, repartoSimulado, TARIFA_SIMULADA } from "@/lib/proveedores/simulados";
 import type { EstadoExterno, Reparto } from "@/lib/proveedores/tipos";
 import { ServicioPedidos, type NuevoPedido } from "@/lib/servicio";
@@ -144,6 +144,50 @@ describe("caja", () => {
   });
 });
 
+describe("lista de caja", () => {
+  it("la consulta SQL trae todo lo que esperaCaja() considera pendiente", () => {
+    const p = retiro();
+    // Más nuevos y terminados: llenan el cupo de últimos, así el pedido solo aparece si la consulta lo da por pendiente.
+    for (let i = 0; i < 50; i++) retiro();
+    db.prepare("UPDATE pedidos SET estado = 'entregado', boleta_folio = '1' WHERE id <> ?").run(p.id);
+    const cambiar = db.prepare(
+      "UPDATE pedidos SET estado = ?, modalidad = ?, envio = ?, reembolso_id = ?, boleta_folio = ?, nota_credito_folio = ? WHERE id = ?",
+    );
+
+    const perdidos: string[] = [];
+    let pendientes = 0;
+    for (const estado of ["pagado", "rechazado", "aceptado", "en_preparacion", "listo", "en_camino", "entregado", "entrega_fallida", "cancelado"])
+      for (const [modalidad, envio] of [["retiro", 0], ["retiro", 3500], ["despacho", 3500]] as const)
+        for (const reembolso of [null, "r"])
+          for (const boleta of [null, "b"])
+            for (const nota of [null, "n"]) {
+              cambiar.run(estado, modalidad, envio, reembolso, boleta, nota, p.id);
+              if (!esperaCaja(s.pedido(p.id))) continue;
+              pendientes++;
+              if (!s.pedidos(LOCAL).some(({ id }) => id === p.id)) perdidos.push([estado, modalidad, envio, reembolso, boleta, nota].join(" "));
+            }
+    expect(pendientes).toBeGreaterThan(0);
+    expect(perdidos).toEqual([]);
+  });
+});
+
+describe("cancelación", () => {
+  it("caja puede cancelar mientras se prepara y devuelve todo, pero no un retiro listo", async () => {
+    for (const pasos of [["aceptar"], ["aceptar", "preparar"]] as const) {
+      const p = retiro();
+      s.registrarPago(aviso(p, `aviso-${p.id}`));
+      for (const accion of pasos) await s.ejecutar(LOCAL, p.id, { accion });
+      const cancelado = await s.ejecutar(LOCAL, p.id, { accion: "cancelar" });
+      expect(cancelado).toMatchObject({ estado: "cancelado", reembolsoId: expect.any(String), notaCreditoFolio: expect.any(String) });
+      expect(canceladoEnCocina(cancelado)).toBe(pasos.length === 1 ? "aceptado" : "en_preparacion");
+      expect(reembolsar).toHaveBeenLastCalledWith(`pago-aviso-${p.id}`, p.total);
+    }
+    const listo = retiro();
+    await hastaListo(listo);
+    await expect(s.ejecutar(LOCAL, listo.id, { accion: "cancelar" })).rejects.toThrow("transicion_invalida");
+  });
+});
+
 describe("trámites pendientes", () => {
   it("un reembolso que falló queda en la lista de caja y se puede reintentar", async () => {
     const p = retiro();
@@ -258,6 +302,15 @@ describe("reparto externo", () => {
     expect(resultados.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
     expect(reembolsar).toHaveBeenCalledExactlyOnceWith("pago-aviso-1", p.total);
     expect(s.pedido(p.id)).toMatchObject({ estado: "cancelado", notaCreditoFolio: expect.any(String) });
+  });
+
+  it("una entrega fallida que se retira en el local devuelve solo el envío", async () => {
+    const p = await despacho();
+    await hastaListo(p);
+    db.prepare("UPDATE pedidos SET estado = 'entrega_fallida' WHERE id = ?").run(p.id);
+    const final = await s.ejecutar(LOCAL, p.id, { accion: "entregar_en_local" });
+    expect(final).toMatchObject({ estado: "entregado", notaCreditoFolio: expect.any(String) });
+    expect(reembolsar).toHaveBeenCalledExactlyOnceWith("pago-aviso-1", TARIFA_SIMULADA);
   });
 
   it("una entrega fallida se puede reembolsar", async () => {

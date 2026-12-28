@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import type { Idioma, Pedido } from "@/lib/tipos";
 import { SelectorIdioma, useIdioma } from "./idioma";
@@ -43,12 +44,13 @@ export function Aviso({ children }: { children: ReactNode }) {
   );
 }
 
-export function Puesto({ titulo, error, fallo, fijo, children }: {
+export function Puesto({ titulo, error, fallo, fijo, enlace, children }: {
   titulo: Clave;
   error: string | null;
   fallo: string | null;
   /** Ocupa justo la pantalla: se desliza cada panel y no la página. */
   fijo?: boolean;
+  enlace?: ReactNode;
   children: ReactNode;
 }) {
   const { t, idioma } = useIdioma();
@@ -56,14 +58,27 @@ export function Puesto({ titulo, error, fallo, fijo, children }: {
     <div className={fijo ? "flex h-dvh flex-col" : "min-h-dvh"}>
       <header className="flex items-center justify-between gap-3 bg-tinta px-4 py-3 text-white">
         <h1 className="text-xl font-bold">{t(titulo)}</h1>
-        <SelectorIdioma />
+        <div className="flex items-center gap-3">
+          {enlace}
+          <SelectorIdioma />
+        </div>
       </header>
       <main className={fijo ? "flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4" : "space-y-4 p-4"}>
-        {error && <Aviso>{t("sinConexion")}</Aviso>}
+        {error && <Aviso>{error === "no_encontrado" ? textoError(idioma, error) : t("sinConexion")}</Aviso>}
         {fallo && <Aviso>{textoError(idioma, fallo)}</Aviso>}
         {children}
       </main>
     </div>
+  );
+}
+
+/** Lleva de un puesto a otro. Con `alerta`, la cantidad espera una acción de quien mira. */
+export function EnlacePuesto({ href, texto, cantidad, alerta }: { href: string; texto: string; cantidad: number; alerta?: boolean }) {
+  return (
+    <Link href={href} className="flex min-h-9 items-center gap-2 rounded-md border border-white/40 px-3 text-sm font-semibold hover:border-white">
+      {texto}
+      {cantidad > 0 && <span className={`rounded px-1.5 tabular-nums ${alerta ? "bg-ambar text-tinta" : "bg-white/20"}`}>{cantidad}</span>}
+    </Link>
   );
 }
 

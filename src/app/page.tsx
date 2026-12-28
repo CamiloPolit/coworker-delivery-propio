@@ -3,9 +3,8 @@ import Link from "next/link";
 const BASE = "/r/wantan-supremo";
 const PANTALLAS = [
   ["Comensal", BASE, "Elige, paga y sigue su pedido."],
-  ["Caja", `${BASE}/caja`, "Acepta o rechaza lo que ya está pagado."],
+  ["Caja", `${BASE}/caja`, "Acepta o rechaza lo que ya está pagado, y sigue los despachos."],
   ["Cocina", `${BASE}/cocina`, "Prepara y avisa cuando está listo."],
-  ["Despachos", `${BASE}/despachos`, "Qué falta por retirar y qué va en camino."],
 ];
 
 export default function Inicio() {
@@ -15,7 +14,7 @@ export default function Inicio() {
       <h1 className="mt-4 text-3xl font-bold">Delivery propio para CoWorker</h1>
       <p className="mt-2 text-gris">Un pedido de principio a fin, visto por cada persona que participa.</p>
       <Link href="/demo" className="mt-6 inline-block rounded-md bg-jade px-5 py-3 font-semibold text-white hover:bg-jade-oscuro">
-        Ver las cuatro pantallas juntas
+        Ver las tres pantallas juntas
       </Link>
       <ul className="mt-10 divide-y divide-linea border-y border-linea">
         {PANTALLAS.map(([nombre, ruta, descripcion]) => (

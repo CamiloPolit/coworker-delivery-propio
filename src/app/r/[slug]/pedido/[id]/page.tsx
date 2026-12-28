@@ -6,7 +6,7 @@ import { useDatos, type Tienda } from "@/componentes/api";
 import { ProveedorIdioma, SelectorIdioma, useIdioma } from "@/componentes/idioma";
 import { ESTADOS, MOTIVOS, REPARTO, textoError } from "@/componentes/textos";
 import { Aviso, Direccion, hora, Items, pesos } from "@/componentes/ui";
-import { montoReembolso, sinReparto } from "@/lib/estados";
+import { enReparto, montoReembolso, sinReparto } from "@/lib/estados";
 import type { Estado, Pedido } from "@/lib/tipos";
 
 const PASOS: Estado[] = ["pagado", "aceptado", "en_preparacion", "listo", "en_camino", "entregado"];
@@ -78,7 +78,7 @@ function Seguimiento({ slug, id }: { slug: string; id: string }) {
         </ol>
       )}
 
-      {pedido.reparto?.seguimientoUrl && (
+      {enReparto(pedido) && pedido.reparto?.seguimientoUrl && (
         <a href={pedido.reparto.seguimientoUrl} target="_blank" rel="noreferrer" className="inline-block text-jade underline">{t("seguirMapa")}</a>
       )}
 

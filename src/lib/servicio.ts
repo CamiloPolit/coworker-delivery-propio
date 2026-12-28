@@ -3,7 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { COMUNAS } from "./comunas";
 import { transaccion } from "./db";
 import { ErrorNegocio } from "./errores";
-import { montoReembolso, pendienteDe, puedePasar, sinReparto } from "./estados";
+import { montoReembolso, pendienteDe, puedeCancelar, puedePasar } from "./estados";
 import type { Boletas, EstadoExterno, Pagos, Punto, Reparto } from "./proveedores/tipos";
 import type {
   Cotizacion,
@@ -234,7 +234,12 @@ export class ServicioPedidos {
         break;
       case "entregar_en_local":
         if (fila.modalidad !== "retiro" && fila.estado !== "entrega_fallida") throw new ErrorNegocio("transicion_invalida");
-        this.cambiarEstado(fila, "entregado");
+        transaccion(this.db, () => {
+          this.cambiarEstado(fila, "entregado");
+          // Si el despacho falló y lo buscó en el local, terminó siendo un retiro: se devuelve el envío.
+          this.db.prepare("UPDATE pedidos SET modalidad = 'retiro' WHERE id = ?").run(fila.id);
+        });
+        await this.completarPendientes(fila.id);
         break;
       case "reintentar_reparto":
         await this.solicitarReparto(fila.id);
@@ -244,7 +249,7 @@ export class ServicioPedidos {
         await this.completarPendientes(fila.id);
         break;
       case "cancelar":
-        if (fila.estado !== "entrega_fallida" && !sinReparto(this.pedido(fila.id))) throw new ErrorNegocio("transicion_invalida");
+        if (!puedeCancelar(this.pedido(fila.id))) throw new ErrorNegocio("transicion_invalida");
         this.cambiarEstado(fila, "cancelado");
         await this.completarPendientes(fila.id);
         break;
@@ -312,8 +317,9 @@ export class ServicioPedidos {
          WHERE restaurante_id = ? AND (
            estado IN ('pagado', 'aceptado', 'en_preparacion', 'listo', 'en_camino', 'entrega_fallida')
            OR (estado IN ('rechazado', 'cancelado') AND reembolso_id IS NULL)
-           OR (estado = 'cancelado' AND boleta_folio IS NOT NULL AND nota_credito_folio IS NULL)
+           OR (estado IN ('rechazado', 'cancelado') AND boleta_folio IS NOT NULL AND nota_credito_folio IS NULL)
            OR (estado = 'entregado' AND boleta_folio IS NULL)
+           OR (modalidad = 'retiro' AND envio > 0 AND (reembolso_id IS NULL OR nota_credito_folio IS NULL))
          )
          UNION
          SELECT * FROM (
@@ -397,6 +403,7 @@ export class ServicioPedidos {
     const { changes } = this.db
       .prepare(
         `UPDATE pedidos SET reparto_estado = 'solicitando', reparto_proveedor = ?, reparto_error = NULL,
+                reparto_repartidor = NULL, reparto_url = NULL,
                 reparto_intento = reparto_intento + (reparto_estado IS NOT 'error')
          WHERE id = ? AND estado = 'listo' AND modalidad = 'despacho'
            AND (reparto_estado IS NULL OR reparto_estado IN ('error', 'cancelado'))`,

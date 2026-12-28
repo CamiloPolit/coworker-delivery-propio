@@ -2,7 +2,7 @@ import type { Estado, EstadoReparto, Idioma, MotivoRechazo } from "@/lib/tipos";
 
 const es = {
   // Navegación
-  comensal: "Comensal", caja: "Caja", cocina: "Cocina", repartidor: "Repartidor", despachos: "Despachos", demo: "Demo en vivo",
+  comensal: "Comensal", caja: "Caja", cocina: "Cocina", repartidor: "Repartidor", despachos: "Despachos", volverCaja: "Volver a caja", demo: "Demo en vivo",
   cargando: "Cargando…", sinConexion: "Sin conexión con el servidor. Reintentando…",
   // Carta y checkout
   pideDirecto: "Pide directo al restaurante", agregar: "Agregar", quitarUno: "Quitar uno", agregarUno: "Agregar uno",
@@ -20,6 +20,7 @@ const es = {
   // Pago
   pasarela: "Pasarela de prueba", pasarelaAviso: "Simula a TUU. No se cobra dinero ni se piden datos de tarjeta.",
   aPagar: "Total a pagar", aprobar: "Aprobar pago", rechazarPago: "Simular pago rechazado",
+  yaPagado: "Este pedido ya está pagado.", verEstado: "Ver cómo va",
   // Seguimiento
   pedido: "Pedido", seguirMapa: "Seguir al repartidor", reintentarPago: "Reintentar pago", pedirOtraVez: "Hacer otro pedido",
   repartoDemorado: "Todavía no hay repartidor. El restaurante sigue buscando y te llamará si no aparece.",
@@ -31,7 +32,8 @@ const es = {
   aceptar: "Aceptar", rechazar: "Rechazar", motivo: "¿Por qué? Se reembolsará el total.", cancelar: "Volver",
   entregarEnLocal: "Entregado al comensal", reintentarReparto: "Pedir repartidor de nuevo",
   nuevos: "Nuevos", preparando: "Preparando", esperandoSalir: "Listos, esperando salir", buscarNumero: "Buscar número de pedido", empezar: "Empezar", marcarListo: "Listo",
-  costoReparto: "Costo del reparto", cobrado: "Cobrado al comensal", contactarUber: "Uber no pudo entregar. Llama al comensal: puedes reembolsarlo o entregarle el pedido en el local.",
+  noPreparar: "Cancelado, no preparar", entendido: "Entendido",
+  costoReparto: "Costo del reparto", cobrado: "Cobrado al comensal", contactarUber: "Uber no pudo entregar. Llama al comensal: puedes reembolsarle todo, o entregarle el pedido en el local y devolverle el envío.",
   llamarSinReparto: "Llama al comensal antes de cambiarlo a retiro. Se le devuelve el envío.", pasarARetiro: "Pasar a retiro", cancelarPedido: "Cancelar y reembolsar",
   confirmarCancelar: "¿Cancelar el pedido? Se devolverá el total.", confirmarSi: "Sí, cancelar",
   notaCredito: "Nota de crédito", notaCreditoPendiente: "Nota de crédito pendiente", reintentarTramite: "Reintentar",
@@ -43,7 +45,7 @@ const es = {
 export type Clave = keyof typeof es;
 
 const zh: Record<Clave, string> = {
-  comensal: "顾客", caja: "收银台", cocina: "厨房", repartidor: "骑手", despachos: "外送订单", demo: "实时演示",
+  comensal: "顾客", caja: "收银台", cocina: "厨房", repartidor: "骑手", despachos: "外送订单", volverCaja: "返回收银台", demo: "实时演示",
   cargando: "加载中…", sinConexion: "无法连接服务器，正在重试…",
   pideDirecto: "直接向餐厅下单", agregar: "加入", quitarUno: "减少一份", agregarUno: "增加一份",
   tuPedido: "您的订单", verPedido: "查看订单", volverCarta: "返回菜单",
@@ -59,6 +61,7 @@ const zh: Record<Clave, string> = {
   envioPor: "由 Uber Direct 报价", envioSimulado: "模拟运费",
   pasarela: "测试支付网关", pasarelaAviso: "模拟 TUU。不会扣款，也不会索取银行卡信息。",
   aPagar: "应付金额", aprobar: "批准付款", rechazarPago: "模拟付款失败",
+  yaPagado: "此订单已付款。", verEstado: "查看进度",
   pedido: "订单", seguirMapa: "追踪骑手", reintentarPago: "重新支付", pedirOtraVez: "再下一单",
   repartoDemorado: "暂时没有骑手。餐厅仍在寻找，如果找不到会致电给您。",
   boleta: "收据", boletaPendiente: "收据待开具", reembolso: "退款", reembolsoPendiente: "退款处理中",
@@ -68,7 +71,8 @@ const zh: Record<Clave, string> = {
   aceptar: "接单", rechazar: "拒单", motivo: "拒单原因？将全额退款。", cancelar: "返回",
   entregarEnLocal: "已交给顾客", reintentarReparto: "重新呼叫骑手",
   nuevos: "新订单", preparando: "制作中", esperandoSalir: "已完成，待取走", buscarNumero: "搜索订单号", empezar: "开始制作", marcarListo: "完成",
-  costoReparto: "配送成本", cobrado: "向顾客收取", contactarUber: "Uber 未能送达。请致电顾客：可以退款，或让顾客到店取餐。",
+  noPreparar: "已取消，请勿制作", entendido: "知道了",
+  costoReparto: "配送成本", cobrado: "向顾客收取", contactarUber: "Uber 未能送达。请致电顾客：可以全额退款，或让顾客到店取餐并退还配送费。",
   llamarSinReparto: "改为自取前请先致电顾客。配送费将退还。", pasarARetiro: "改为自取", cancelarPedido: "取消并退款",
   confirmarCancelar: "确定取消订单？将全额退款。", confirmarSi: "确定取消",
   notaCredito: "贷记单", notaCreditoPendiente: "贷记单待开具", reintentarTramite: "重试",
